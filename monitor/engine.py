@@ -1,3 +1,4 @@
+from collections import deque
 from datetime import timedelta
 from fractions import Fraction
 
@@ -12,43 +13,94 @@ from monitor.models import (
 )
 
 
-def _window(series: list[Observation], end: int, size: int) -> list[Observation] | None:
-    start = end - size + 1
-    if start < 0 or (series[end].date - series[start].date).days != size - 1:
-        return None
-    return series[start : end + 1]
+def _adjacent(previous, today):
+    return previous is not None and (today - previous).days == 1
 
 
-def _sla_breach(rule: SlaBreachRule, series: list[Observation], index: int) -> bool:
-    window = _window(series, index, rule.consecutive_days)
-    return window is not None and all(o.p95_ms > rule.max_ms for o in window)
+def _sla_breach(rule: SlaBreachRule, series: list[Observation]):
+    """A gap or a healthy day breaks the consecutive-day run."""
+    run = 0
+    previous = None
+    for observation in series:
+        if not _adjacent(previous, observation.date):
+            run = 0
+        run = run + 1 if observation.p95_ms > rule.max_ms else 0
+        previous = observation.date
+        yield run >= rule.consecutive_days
 
 
-def _pct_spike(rule: PctSpikeRule, series: list[Observation], index: int) -> bool:
-    window = _window(series, index, rule.window_days + 1)
-    if window is None:
-        return False
-    total = sum(Fraction(o.p95_ms) for o in window[:-1])
-    if total == 0 or total < Fraction(rule.min_baseline_ms) * rule.window_days:
-        return False
-    growth = Fraction(window[-1].p95_ms) * rule.window_days - total
-    return growth > 0 and growth * 100 >= Fraction(rule.increase_pct) * total
+def _rolling_totals(series, size, attribute):
+    """Yield exact inclusive sums only for full, gap-free calendar windows.
+
+    Store only observed values; an enormous configured window allocates no
+    memory upfront. Each value enters and leaves the queue at most once.
+    """
+    values = deque()
+    total = Fraction(0)
+    previous = None
+    for observation in series:
+        if not _adjacent(previous, observation.date):
+            values.clear()
+            total = Fraction(0)
+        previous = observation.date
+        value = Fraction(getattr(observation, attribute))
+        values.append(value)
+        total += value
+        if len(values) > size:
+            total -= values.popleft()
+        yield total if len(values) == size else None
 
 
-def _error_budget_burn(rule: ErrorBudgetBurnRule, series: list[Observation], index: int) -> bool:
-    window = _window(series, index, rule.window_days)
-    if window is None:
-        return False
-    total = sum(Fraction(o.error_rate) for o in window)
-    return total > Fraction(rule.max_avg_error_rate) * rule.window_days
+def _pct_spike(rule: PctSpikeRule, series: list[Observation]):
+    n = rule.window_days
+    minimum = Fraction(rule.min_baseline_ms) * n
+    increase = Fraction(rule.increase_pct)
+    for observation, inclusive in zip(series, _rolling_totals(series, n + 1, "p95_ms")):
+        if inclusive is None:
+            yield False
+            continue
+        today = Fraction(observation.p95_ms)
+        total = inclusive - today  # today's value is not part of its baseline
+        growth = today * n - total
+        # Cross-multiply rather than rounding a potentially repeating mean.
+        yield total > 0 and total >= minimum and growth > 0 and growth * 100 >= increase * total
 
 
-def _p95_volatility(rule: P95VolatilityRule, series: list[Observation], index: int) -> bool:
-    window = _window(series, index, rule.window_days)
-    if window is None:
-        return False
-    latencies = [o.p95_ms for o in window]
-    return Fraction(max(latencies)) - Fraction(min(latencies)) > Fraction(rule.max_range_ms)
+def _error_budget_burn(rule: ErrorBudgetBurnRule, series: list[Observation]):
+    limit = Fraction(rule.max_avg_error_rate) * rule.window_days
+    for total in _rolling_totals(series, rule.window_days, "error_rate"):
+        yield total is not None and total > limit
+
+
+def _p95_volatility(rule: P95VolatilityRule, series: list[Observation]):
+    """Monotonic queues retain only candidates for the rolling min and max.
+
+    Each index is appended and removed at most once per queue. Expire by
+    index within a contiguous run; clear both queues at a calendar gap.
+    """
+    lows, highs = deque(), deque()
+    n = rule.window_days
+    limit = Fraction(rule.max_range_ms)
+    run = 0
+    previous = None
+    for index, observation in enumerate(series):
+        if not _adjacent(previous, observation.date):
+            lows.clear()
+            highs.clear()
+            run = 0
+        previous = observation.date
+        run += 1
+        value = observation.p95_ms
+        for queue in (lows, highs):
+            while queue and queue[0][0] <= index - n:
+                queue.popleft()
+        while lows and lows[-1][1] >= value:
+            lows.pop()
+        while highs and highs[-1][1] <= value:
+            highs.pop()
+        lows.append((index, value))
+        highs.append((index, value))
+        yield run >= n and Fraction(highs[0][1]) - Fraction(lows[0][1]) > limit
 
 
 CONDITIONS = {
@@ -60,13 +112,14 @@ CONDITIONS = {
 
 
 def evaluate_rule(rule: Rule, series: list[Observation]) -> list[Alert]:
-    condition = CONDITIONS[type(rule)]
+    """Track entry and last actual alert independently for each rule."""
+    conditions = CONDITIONS[type(rule)](rule, series)
     cooldown = rule.cooldown_days if isinstance(rule, SlaBreachRule) else 0
     alerts = []
     last_true = None
     last_fired = None
-    for index, observation in enumerate(series):
-        if not condition(rule, series, index):
+    for observation, qualifies in zip(series, conditions):
+        if not qualifies:
             continue
         today = observation.date
         entered = last_true is None or today - last_true > timedelta(days=1)

@@ -1,35 +1,44 @@
 # API Latency SLA Monitor
 
-Reads daily API telemetry (CSV) and SLA rules (JSON) and prints the alerts that fired.
-Requires Python 3.11+. Standard library only, nothing to install.
+Reads daily API latency/error telemetry (CSV) and rules (JSON). Prints the first
+alert of each qualifying episode, ordered by date then rule ID.
+Python 3.11+; standard library only, nothing to install.
 
-## Run
-```
+## Run from the project directory
+```sh
 python alerts.py telemetry.csv rules.json
 python alerts.py examples/demo_telemetry.csv examples/rules.json
 python -m unittest discover -v
 ```
-The demo prints the four PDF alerts (`examples/demo_expected_output.txt`).
-`examples/telemetry.csv` (the PDF's four rows) can only produce the 09-03 SLA breach.
-Exit codes: 0 success (no alerts prints nothing), 1 invalid input, 2 wrong arguments.
+The demo reproduces all four PDF alerts. The PDF's four-row CSV
+(`examples/telemetry.csv`) produces only the September 3 SLA alert.
+Exit 0: success (no alerts means empty stdout); 1: invalid input; 2: usage error.
 
 ## Assumptions
-- Windows are calendar days; a missing date makes a window undefined. No data is invented.
-- A continuing condition alerts once. After a gap it can alert again.
-- SLA cooldown counts days since the last alert; a suppressed episode stays silent.
-- A zero baseline never spikes, and 0% still requires an actual increase.
-- Arithmetic is exact (`Fraction`); thresholds are strict except `pct_spike` (`>=`).
-- Bad or duplicate data rejects the whole run with a line number. Extra CSV columns
-  and JSON fields are ignored.
-- Rule ids sort as text. Details are in `docs/DECISIONS.md`.
+- Full windows use consecutive calendar days. Gaps invalidate windows; no data
+  is invented. First complete qualifying windows and re-entry after a gap may alert.
+- State is independent per rule and per run. SLA cooldown counts from the last
+  actual alert; expiry alone does not trigger a suppressed episode.
+- Percentage baseline excludes today; zero baseline is undefined, and 0% still
+  requires growth. Error and volatility windows include today.
+- `Decimal` parses/prints numbers; `Fraction` provides exact arithmetic. Strict
+  thresholds except inclusive percentage increase and minimum baseline.
+- Invalid/duplicate data aborts before output. Extra fields ignored. IDs are
+  strings sorted lexicographically. CSV uses Python's strict reader dialect.
 
-## AI usage
-AI wrote the code in two briefs: (1) structure, models, CLI skeleton, first tests;
-(2) validation, the four rules, CLI, edge-case tests, and a test-first Decimal fix.
+## AI assistance and corrections
+Prompts requested (1) project structure, models, CLI and initial tests;
+(2) loaders, four rule implementations, cooldown and edge cases;
+(3) independent audit, regression/reference tests, performance and clean packaging.
 
-## What the assistant got wrong, and the change
-- Output formatting used `Decimal.normalize()`, which silently rounds beyond 28
-  digits (`0.015000000000000000000000000001` became `0.015`). Independent review
-  caught it; it now formats without rounding, with a regression test.
-- Its own tests missed a cooldown bug: measuring from the first alert still passed.
-  Deliberately breaking the code exposed this, and a test was added.
+Phase 1 AI used `Decimal.normalize()` to format numbers. It could silently round
+`0.015000000000000000000000000001` to `0.015`. Phase 2 fixed it with fixed-point
+string formatting and trailing-zero removal, verified by regression tests.
+Phase 3 reproduced another bug: trimming identifiers before validation accepted
+trailing tabs/newlines. Checking printability first prevents silent alteration.
+Rolling counters/sums/min-max queues replace repeated full-window scanning.
+
+Assistant verification: 59 test methods, 3,000 reference datasets with no
+mismatches, 17/17 deliberate mutations detected. Reproduce extended checks with
+`python -m tests.reference` and `python -m tests.mutations`. See `docs/` for
+assumptions, verification details and limitations. Final candidate review pending.

@@ -103,8 +103,10 @@ class PctSpikeTests(Table):
             ("zero baseline", spike(), [0, 0, 0, 500], []),
             ("zero pct unchanged", spike(pct="0"), [100, 100, 100, 100], []),
             ("zero pct increased", spike(pct="0"), [100, 100, 100, "100.01"], [4]),
-            ("repeating mean exact equality", spike(), [1, 1, 2, "1.6666666666666666666666666666666666666667"], [4]),
+            ("repeating mean just above", spike(), [1, 1, 2, "1.6666666666666666666666666666666666666667"], [4]),
             ("repeating mean just below", spike(), [1, 1, 2, "1.6666666666666666666666666666666666666666"], []),
+            ("repeating mean exact equality at 50%", spike(pct="50"), [1, 1, 2, 2], [4]),
+            ("repeating mean just below at 50%", spike(pct="50"), [1, 1, 2, "1.99999999999999999999999999999999999999"], []),
             ("window of one", spike(1), [100, 125, 126], [2]),
         ])
 

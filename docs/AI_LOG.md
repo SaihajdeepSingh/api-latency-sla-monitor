@@ -1,6 +1,6 @@
 # AI log
 
-Only real events are recorded. Human verification is NOT claimed anywhere here.
+Historical results are recorded as reported; Phase 3 results were executed in the current assistant environment. Candidate verification is identified separately.
 
 ## Prompts (brief)
 1. **Phase 1 brief.** Asked the assistant to act as a senior Python engineer and
@@ -44,4 +44,61 @@ interpretations).
 
 ## Human review
 Phase 1: reported by the candidate (Windows, Python 3.12.10, 22/22, pushed).
-Phase 2: pending.
+Phase 2: candidate reports Windows Python 3.12.10, 46/46, compilation and both examples passed, commit a7952e0 pushed. Not independently observed by Phase 3. The historical Phase 2 log reports 5000 oracle datasets while the supplied Phase 3 brief reports 3000 from an earlier review; neither run is treated as current evidence.
+
+
+## Phase 3 prompt and findings
+The candidate requested an independent audit of the existing ZIP against the
+PDF, targeted fixes, exact arithmetic, adversarial tests, reproducible oracle,
+mutation checks, benchmark, documentation and clean ZIP delivery; no Git.
+
+- Reproduced Phase 2 silently accepting `2026-01-01,"/a\n",1,0` (actual newline
+  inside quotes) and JSON `id: "1\t"` / endpoint `"/a\n"`. The loaded values
+  became `/a` and `1`. Cause: CSV stripped cells before check_text; check_text
+  stripped strings before isprintable. Fixed both locations; tested raw controls,
+  spaces, Unicode, quoted commas and quotes, and CLI atomic rejection.
+- Reproduced strict CSV reader accepting `/a"b` in an unquoted field. Retained
+  the library dialect rather than adding a duplicate parser; added a test of
+  accepted bare quote and rejected malformed quoted field. Known limitation.
+- Corrected a misleading test label: decimal 1.666...667 is above 5/3, not equal.
+  Retained above/below cases and added real equality at 50% of baseline 4/3
+  (threshold 2), plus a just-below value.
+- Performance weakness: old rule conditions rescanned each complete window.
+  Replaced with rolling counters, exact sums and min/max queues. Same alerts
+  as the original on all 3000 generated datasets and benchmark.
+- Phase 1 formatting fix retained; high-precision and negative-zero tests pass.
+
+## Phase 3 verification (Linux, Python 3.13.5)
+46/46 original methods (11.673 s); final working tree 59/59 (14.678 s).
+Both original and final examples reproduce exact expected text. Compilation and
+help succeed. Reference uses date membership, direct exact means/ranges and
+set-difference episode entries. `python -m tests.reference --count 3000` with
+seed 734812: 0 mismatches, 8134 alerts (1555 SLA, 2003 spike, 2614 burn, 1962
+volatility). Also compared against the unchanged original engine: 0 mismatches.
+Routine suite uses first 300 datasets; extended run includes those 300, not 3300
+unique datasets. Metamorphic suite uses 80 cases with another seed. It tests
+shuffling, unrelated data/rules, independent combined evaluation, provenance
+and sorting. Reference shares the documented interpretations, not the engine's
+algorithm; this is not evidence of Wissen's hidden-test expectations.
+
+Mutation checks: all 17 temporary engine mutations produced assertion failures
+with a passing clean control (`python -m tests.mutations`). These were deliberate
+faults, not original AI bugs. No mutation entered the production tree.
+SLA inclusive threshold: detected FAIL: test_thresholds_and_consecutive_days (tests.test_engine.SlaBreachTests.test_thresholds_and_consecutive_days) [equal is not a breach]
+Spike strict percentage: detected FAIL: test_boundaries (tests.test_engine.PctSpikeTests.test_boundaries) [first complete window]
+Spike includes today: detected FAIL: test_boundaries (tests.test_engine.PctSpikeTests.test_boundaries) [first complete window]
+Spike strict baseline minimum: detected FAIL: test_boundaries (tests.test_engine.PctSpikeTests.test_boundaries) [today excluded from baseline]
+Incomplete rolling window: detected FAIL: test_behaviour (tests.test_engine.ErrorBudgetTests.test_behaviour) [incomplete window]
+Ignore calendar gaps: detected FAIL: test_episodes (tests.test_engine.PctSpikeTests.test_episodes) [gap invalidates]
+Ignore cooldown: detected FAIL: test_cooldown (tests.test_engine.SlaBreachTests.test_cooldown) [one day short]
+Cooldown from first alert: detected FAIL: test_cooldown (tests.test_engine.SlaBreachTests.test_cooldown) [cooldown restarts at each alert]
+Repeated episode alerts: detected FAIL: test_order_and_independence_from_input_order (tests.test_engine.CombinedTests.test_order_and_independence_from_input_order)
+No recovery re-entry: detected FAIL: test_order_and_independence_from_input_order (tests.test_engine.CombinedTests.test_order_and_independence_from_input_order)
+Expired sum not removed: detected FAIL: test_behaviour (tests.test_engine.ErrorBudgetTests.test_behaviour) [oldest leaves window]
+Expired extrema retained: detected FAIL: test_behaviour (tests.test_engine.VolatilityTests.test_behaviour) [window of one is zero]
+Burn inclusive threshold: detected FAIL: test_behaviour (tests.test_engine.ErrorBudgetTests.test_behaviour) [equal is not crossing]
+Volatility inclusive threshold: detected FAIL: test_behaviour (tests.test_engine.VolatilityTests.test_behaviour) [equal range]
+Reverse ordering: detected FAIL: test_columns_are_padded (tests.test_engine.CombinedTests.test_columns_are_padded)
+Numeric IDs first: detected FAIL: test_columns_are_padded (tests.test_engine.CombinedTests.test_columns_are_padded)
+Floating point arithmetic: detected FAIL: test_behaviour (tests.test_engine.ErrorBudgetTests.test_behaviour) [marginally above]
+17/17 mutations detected

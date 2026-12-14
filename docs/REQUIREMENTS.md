@@ -71,9 +71,25 @@ more telemetry.
 - A tool the candidate fully understands beats a polished one they cannot
   explain; code volume earns nothing.
 
-## Acceptance for the finished application (checklist)
-- [ ] Runs with one command, no installs.
-- [ ] Correct on all four rules, including multiple rules/endpoints/alerts per day.
-- [ ] Output exactly one line per alert, sorted, nothing else on stdout.
-- [ ] Nothing hardcoded (dates, thresholds, endpoints, expected alerts).
-- [ ] Tests cover edge cases; README <= 1 page and honest.
+## Phase 3 requirement-to-verification traceability
+Official rules above are the source of truth. Input validation and gap/cooldown
+interpretations are additional decisions in DECISIONS.md, not hidden requirements.
+
+| Requirement | Implementation | Automated evidence |
+|---|---|---|
+| CSV schema and one row per endpoint/day | loaders.load_telemetry | test_loading.TelemetryTests; test_phase3.InputRegressions |
+| JSON array of arbitrary rules | loaders.load_rules, RULE_CLASSES | test_loading.RuleLoadingTests; reference datasets |
+| Unsorted dates, multiple endpoints | engine.evaluate | test_engine.CombinedTests; test_reference |
+| SLA consecutive days, strict threshold, cooldown | _sla_breach, evaluate_rule | SlaBreachTests; temporal regression; reference |
+| Percentage prior full window, inclusive increase/minimum | _pct_spike | PctSpikeTests; exact 4/3 equality; reference |
+| Error mean including today, strict crossing | _error_budget_burn | ErrorBudgetTests; precision regression; reference |
+| Volatility min/max including today, strict range | _p95_volatility | VolatilityTests; expiry regression; reference |
+| Full calendar windows and first day only | rolling functions, evaluate_rule | gap, boundary, episode and mutation tests |
+| Independent rule state | evaluate_rule | independent state and combined vs separate metamorphic tests |
+| One line per alert, date/id ordering, configured descriptions | format_alerts, models | CombinedTests, RuleDescriptionTests, CLI example tests |
+| No alerts means empty stdout | alerts.main | CliFileTests.test_no_alerts_is_silent_success |
+| One-command execution, no installations | alerts.py | subprocess CLI tests, clean archive checks |
+| Meaningful automated tests | tests/ | 59 methods, extended reference, mutations |
+| At most one-page README, honest AI prompts and corrections | README.md, AI_LOG.md | manual content review (concise Markdown; pagination depends on viewer) |
+
+Candidate presentation and submission are human tasks, not automated checks.

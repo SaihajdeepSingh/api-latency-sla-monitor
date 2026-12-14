@@ -37,22 +37,21 @@ def _read_rows(reader, path: Path) -> list[Observation]:
         for row in reader:
             if not row or (len(row) == 1 and not row[0].strip()):
                 continue
-            row = [cell.strip() for cell in row]
             where = f"{path} line {reader.line_num}"
             if header is None:
-                header = _check_header(row, where)
+                header = _check_header([cell.strip() for cell in row], where)
                 continue
             if len(row) != len(header):
                 raise InputError(f"{where}: expected {len(header)} fields, found {len(row)}")
             record = dict(zip(header, row))
             for name in COLUMNS:
-                if not record[name]:
+                if not record[name].strip():
                     raise InputError(f"{where}: missing value for {name}")
             observation = Observation(
-                parse_date(record["date"], where),
+                parse_date(record["date"].strip(), where),
                 check_text(record["endpoint"], "endpoint", where),
-                parse_number(record["p95_ms"], "p95_ms", where),
-                parse_number(record["error_rate"], "error_rate", where, maximum=1),
+                parse_number(record["p95_ms"].strip(), "p95_ms", where),
+                parse_number(record["error_rate"].strip(), "error_rate", where, maximum=1),
             )
             key = (observation.endpoint, observation.date)
             if key in seen:

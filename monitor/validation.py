@@ -21,12 +21,11 @@ def parse_date(text: str, where: str) -> date:
 
 
 def check_text(value: object, name: str, where: str) -> str:
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value.strip(" "):
         raise InputError(f"{where}: {name} must be a non-empty string")
-    value = value.strip()
     if not value.isprintable():
         raise InputError(f"{where}: {name} contains control or unprintable characters")
-    return value
+    return value.strip(" ")
 
 
 def check_number(value: Decimal, name: str, where: str, maximum: int | None = None) -> Decimal:

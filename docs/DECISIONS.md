@@ -17,7 +17,7 @@
 - Phase 1 adds `tests/test_cli.py` (not in the original tree) because the CLI
   foundation is implemented and deserves tests.
 
-## Proposed interpretations (NOT official requirements; unconfirmed)
+## Established interpretations (NOT official requirements; unconfirmed)
 | ID | Decision |
 |----|----------|
 | P-1 | Dates are calendar dates, not strings or row positions. |
@@ -47,7 +47,7 @@
 | P-25 | Booleans are not accepted as numeric configuration. |
 | P-26 | Zero baseline makes relative percentage growth undefined. |
 | P-27 | Parse numbers into `Decimal` from input text, never via float. |
-| P-28 | Later: avoid rounding-sensitive comparisons (exact arithmetic, cross-multiplication). |
+| P-28 | Avoid rounding-sensitive comparisons (exact arithmetic, cross-multiplication). |
 | P-29 | Malformed input fails clearly with no partial alert output. |
 | P-30 | Errors go to stderr with a non-zero exit code. |
 | P-31 | Valid input with no alerts: empty stdout, exit 0. |
@@ -104,31 +104,69 @@ value does not fire: require `today > mean` and `growth >= increase_pct`.
 **Precision.** `Decimal` is used only to parse and print. All arithmetic uses
 `Fraction` (exact) and cross-multiplication; no epsilon.
 
-**Number limits.** Plain ASCII decimal or exponent notation. Magnitude or scale
-beyond 1000 digits/exponent is rejected, so input like `1e999999999` cannot hang
+**Number limits.** Plain ASCII decimal or exponent notation. For nonzero values, absolute adjusted exponent or stored exponent
+above 1000 is rejected, so input like `1e999999999` cannot hang
 exact arithmetic. `-0` is treated as 0.
 
 **CSV.** UTF-8 (BOM allowed), any newline style. Extra columns ignored; column
-order free; header names case-sensitive. Values and headers are trimmed. Blank or
+order free; header names case-sensitive. Header, date and numeric fields are trimmed. Identifiers are checked for printability before trimming ordinary ASCII spaces. Blank or
 whitespace-only lines skipped. Field count must equal the header's. Endpoints are
 case-sensitive and must be printable (no newlines, tabs, non-breaking spaces).
 
 **JSON.** Unknown extra fields ignored (all known fields are required, so a
 misspelt name is still reported as missing). Integer fields must be JSON integers
-(`2.0` rejected). Numbers as strings and booleans rejected. Id and endpoint are
-trimmed. Duplicate keys, NaN, Infinity rejected.
+(`2.0` rejected). Numbers as strings and booleans rejected. Id and endpoint are checked for printability before trimming ASCII spaces. Duplicate keys, NaN, Infinity rejected.
 
 **Errors.** Exit 1 for invalid input, 2 for argparse usage errors.
 
 **Output (resolves C-1 by choice).** Two spaces between columns; id and endpoint
 padded to the widest among printed alerts. UTF-8 stdout.
 
-**Complexity.** n rows, r rules, w window, m rows for a rule's endpoint:
-O(n log n + r*m*w + a log a) time for a alerts, O(n + a) space beyond the rules.
-Windows are recomputed each day for clarity. Calendar gaps cost nothing.
+**Phase 2 complexity (historical).** Recomputed windows: O(m*w) per rule.
+See Phase 3 below for the final engine.
 
 ## Remaining ambiguities
 C-2 (calendar vs row windows), C-3 (re-firing after a gap; note that with a gap,
 an ongoing problem can alert twice), C-5 (strict rejection could abort on a
 hidden file), C-6 (`"10"` sorts before `"2"`), padding width (C-1), and whether
 cooldown-suppressed breaches should ever be reported.
+
+
+## Phase 3 decisions and complexity
+No established valid-input rule semantics changed. Each rule scans its sorted
+endpoint series once. SLA uses a running high-day counter; percentage and error
+rules use a queue and exact running sum; volatility uses two monotonic queues
+of candidate min/max indices. Expired values leave the queues. Gaps reset
+window state; the entry/cooldown logic is still separate. For percentage, a
+full N+1 inclusive sum minus today's value gives the N-day prior sum exactly.
+The first qualifying day is determined from the last true date, even if an
+alert was suppressed. Last-fired date changes only on an actual alert.
+
+Let n be rows, r rules, m_i the row count for rule i's endpoint, w_i its window,
+and a emitted alerts. Loading is O(input bytes + n + r) expected hash-table
+operations; duplicate tracking O(n+r). Sorting telemetry O(n log n), grouping
+O(n). Each rule O(m_i) arithmetic/comparison operations, including amortized
+queue updates; total engine O(n log n + r + sum(m_i) + a log a), with alert
+construction O(a) apart from description length. Rule working memory is O(1)
+for SLA and O(min(w_i+1,m_i)) for windowed rules; no preallocation by window
+size. Only one rule is processed at a time. Whole application memory O(n+r+a)
+records plus raw JSON, strings and output size. Formatting costs total rendered
+characters. These counts do not treat arbitrary-size rational arithmetic as
+constant time in a bit-complexity sense. Large exact values cost more.
+
+**Validation policy:** check ID/endpoint printability before stripping ASCII
+spaces, so tabs, newlines, NUL, nonbreaking spaces and lone surrogates cannot
+silently change identity. Printable Unicode remains accepted. Python's
+`csv.reader(strict=True)` accepts a bare quote in an unquoted field (e.g.
+`/a"b`); that is treated as literal text. Malformed quoted fields still fail.
+No second custom CSV grammar was added. LF/CRLF and escaped quotes work.
+The pre-existing numeric limit is retained; zero is canonicalized before that
+limit. The standard library also imposes CSV field-size and JSON integer-digit
+limits. Entire inputs are loaded in memory; not intended for unlimited hostile
+files. Extra ignored fields are not independently semantically validated.
+
+**Unconfirmed interpretations:** calendar windows vs row windows, undefined
+period re-entry, zero baseline and zero percent, strict rejection of duplicates
+and invalid data, lexical IDs, padding based on printed alerts, cooldown
+suppression, and CSV dialect. The official PDF does not resolve these cases
+explicitly. No claim is made about the unseen evaluator's preferences.
