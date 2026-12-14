@@ -86,6 +86,49 @@ that Phase 2/3 should settle deliberately; behaviour has NOT been silently chang
 - **C-6 Lexicographic IDs (P-19).** `"10"` sorts before `"2"`. Numeric ordering for
   all-numeric IDs is the alternative.
 
-## Open items for later phases
-- Exit code for invalid input (Phase 1 uses 1 for "not implemented"; argparse uses 2 for usage errors).
-- Final output column-padding rule (C-1).
+## Phase 2 decisions (our assumptions unless marked official)
+**Architecture.** `validation.py` checks single values; `loaders.py` checks file
+structure and duplicates; `engine.py` evaluates and formats. Both files load fully
+before evaluation, so invalid input never yields partial output.
+
+**Alert state (per rule).** `last_true` (last day the condition held) and
+`last_fired`. A rule fires when the condition holds, did not hold on the previous
+calendar day, and (SLA only) `today - last_fired >= cooldown_days`.
+`last_true` updates even when cooldown suppresses, so an ongoing episode never
+fires midway. SLA "condition" = the last N calendar days all exist and all exceed
+`max_ms`.
+
+**pct_spike with 0%.** The PDF says latency "exceeds" the mean, so an unchanged
+value does not fire: require `today > mean` and `growth >= increase_pct`.
+
+**Precision.** `Decimal` is used only to parse and print. All arithmetic uses
+`Fraction` (exact) and cross-multiplication; no epsilon.
+
+**Number limits.** Plain ASCII decimal or exponent notation. Magnitude or scale
+beyond 1000 digits/exponent is rejected, so input like `1e999999999` cannot hang
+exact arithmetic. `-0` is treated as 0.
+
+**CSV.** UTF-8 (BOM allowed), any newline style. Extra columns ignored; column
+order free; header names case-sensitive. Values and headers are trimmed. Blank or
+whitespace-only lines skipped. Field count must equal the header's. Endpoints are
+case-sensitive and must be printable (no newlines, tabs, non-breaking spaces).
+
+**JSON.** Unknown extra fields ignored (all known fields are required, so a
+misspelt name is still reported as missing). Integer fields must be JSON integers
+(`2.0` rejected). Numbers as strings and booleans rejected. Id and endpoint are
+trimmed. Duplicate keys, NaN, Infinity rejected.
+
+**Errors.** Exit 1 for invalid input, 2 for argparse usage errors.
+
+**Output (resolves C-1 by choice).** Two spaces between columns; id and endpoint
+padded to the widest among printed alerts. UTF-8 stdout.
+
+**Complexity.** n rows, r rules, w window, m rows for a rule's endpoint:
+O(n log n + r*m*w + a log a) time for a alerts, O(n + a) space beyond the rules.
+Windows are recomputed each day for clarity. Calendar gaps cost nothing.
+
+## Remaining ambiguities
+C-2 (calendar vs row windows), C-3 (re-firing after a gap; note that with a gap,
+an ongoing problem can alert twice), C-5 (strict rejection could abort on a
+hidden file), C-6 (`"10"` sorts before `"2"`), padding width (C-1), and whether
+cooldown-suppressed breaches should ever be reported.

@@ -1,9 +1,3 @@
-"""Plain data models shared by the loaders, validation and alert engine.
-
-The models do not validate anything. Validation happens in
-``monitor/validation.py`` (called from the loaders) so that every invalid
-input is rejected before any rule is evaluated.
-"""
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -11,13 +5,16 @@ from typing import ClassVar, Union
 
 
 def format_decimal(value: Decimal) -> str:
-    """Render a Decimal without exponent or trailing zeros: 300.0 -> '300'."""
-    return format(value.normalize(), "f")
+    if value.is_zero():
+        return "0"
+    result = format(value, "f")
+    if "." in result:
+        result = result.rstrip("0").rstrip(".")
+    return result
 
 
 @dataclass(frozen=True)
 class Observation:
-    """One telemetry row: one endpoint on one calendar day."""
 
     date: date
     endpoint: str
@@ -89,7 +86,6 @@ class P95VolatilityRule:
 
 Rule = Union[SlaBreachRule, PctSpikeRule, ErrorBudgetBurnRule, P95VolatilityRule]
 
-# Maps the "type" string in rules.json to its model class (used by the loader).
 RULE_CLASSES = {
     cls.type: cls
     for cls in (
@@ -103,7 +99,6 @@ RULE_CLASSES = {
 
 @dataclass(frozen=True)
 class Alert:
-    """An alert that fired for one rule on one day."""
 
     date: date
     rule_id: str
@@ -117,5 +112,4 @@ class Alert:
 
     @property
     def sort_key(self) -> tuple:
-        """Output order: by date, then by rule id (lexicographic string)."""
         return (self.date, self.rule_id)

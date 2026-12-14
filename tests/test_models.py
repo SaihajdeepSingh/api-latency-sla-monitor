@@ -16,7 +16,6 @@ from monitor.models import (
 
 D = Decimal
 
-# The four sample rules from the problem statement.
 SLA = SlaBreachRule("1", "/v1/payments", D("300"), 2, 3)
 SPIKE = PctSpikeRule("2", "/v1/orders", 5, D("25"), D("200"))
 BURN = ErrorBudgetBurnRule("3", "/v1/payments", 7, D("0.015"))
@@ -37,6 +36,21 @@ class FormatDecimalTests(unittest.TestCase):
 
     def test_fraction_is_exact(self):
         self.assertEqual(format_decimal(D("0.015")), "0.015")
+
+
+    def test_high_precision_is_not_rounded(self):
+        for text in (
+            "0.015000000000000000000000000001",
+            "300.00000000000000000000000000000001",
+            "1234567890123456789012345678901",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(format_decimal(D(text)), text)
+
+    def test_zero_forms_render_as_zero(self):
+        for text in ("0", "-0", "0.000", "0E+5"):
+            with self.subTest(text=text):
+                self.assertEqual(format_decimal(D(text)), "0")
 
 
 class RuleDescriptionTests(unittest.TestCase):
@@ -99,7 +113,6 @@ class ObservationTests(unittest.TestCase):
             SLA.max_ms = D("1")
 
     def test_dates_compare_as_calendar_dates_not_strings(self):
-        # '2026-9-10' < '2026-9-9' as strings, but not as dates.
         self.assertLess(date(2026, 9, 9), date(2026, 9, 10))
 
 
@@ -119,12 +132,11 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(sorted([a, c, b], key=lambda x: x.sort_key), [b, c, a])
 
     def test_same_date_orders_by_rule_id_not_endpoint(self):
-        early_id = Alert.from_rule(date(2026, 9, 3), SPIKE)  # id "2", /v1/orders
-        late_id = Alert.from_rule(date(2026, 9, 3), BURN)  # id "3", /v1/payments
+        early_id = Alert.from_rule(date(2026, 9, 3), SPIKE)
+        late_id = Alert.from_rule(date(2026, 9, 3), BURN)
         self.assertLess(early_id.sort_key, late_id.sort_key)
 
     def test_rule_ids_sort_as_strings(self):
-        # Proposed decision (DECISIONS.md P-19): ids are strings, so "10" < "2".
         ten = Alert.from_rule(date(2026, 9, 3), SlaBreachRule("10", "/x", D("1"), 1, 0))
         two = Alert.from_rule(date(2026, 9, 3), SlaBreachRule("2", "/x", D("1"), 1, 0))
         self.assertLess(ten.sort_key, two.sort_key)

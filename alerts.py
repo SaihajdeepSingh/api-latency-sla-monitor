@@ -1,10 +1,3 @@
-"""Command-line entry point for the API Latency SLA Monitor.
-
-Usage: python alerts.py telemetry.csv rules.json
-
-PHASE 1 STATUS: only argument parsing exists. Loading, validation and rule
-evaluation arrive in Phase 2, so a normal run reports that and exits non-zero.
-"""
 import argparse
 import sys
 from pathlib import Path
@@ -12,11 +5,11 @@ from pathlib import Path
 if sys.version_info < (3, 11):
     sys.exit("error: Python 3.11 or newer is required.")
 
+from monitor.engine import evaluate, format_alerts
+from monitor.loaders import load_rules, load_telemetry
+from monitor.validation import InputError
+
 EXIT_ERROR = 1
-NOT_IMPLEMENTED_MESSAGE = (
-    "error: alert evaluation is not implemented yet "
-    "(Phase 1 foundation only); no telemetry was processed."
-)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,9 +42,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
-    build_parser().parse_args(argv)
-    print(NOT_IMPLEMENTED_MESSAGE, file=sys.stderr)
-    return EXIT_ERROR
+    args = build_parser().parse_args(argv)
+    try:
+        observations = load_telemetry(args.telemetry)
+        rules = load_rules(args.rules)
+    except InputError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_ERROR
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    for line in format_alerts(evaluate(observations, rules)):
+        print(line)
+    return 0
 
 
 if __name__ == "__main__":

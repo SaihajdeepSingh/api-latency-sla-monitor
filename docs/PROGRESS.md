@@ -1,55 +1,34 @@
 # Progress
 
 ## Status
-- **Phase:** 1 of 3 (foundation) complete in the assistant's environment.
-- **Human review:** pending. Phase 2 has NOT been started and needs explicit approval.
+Phase 2 (working CLI) complete in the assistant's environment. Human review pending.
+Phase 3 not started and not authorised.
 
-## Completed
-- Project structure, dataclass models (`Observation`, four rule types, `Alert`),
-  `format_decimal`, rule registry `RULE_CLASSES`.
-- `alerts.py` CLI skeleton: `--help` works; a normal run prints an
-  "not implemented" message to stderr, prints nothing to stdout, exits 1.
-- Example files (the four PDF rows, the four PDF rules, expected output with only
-  the 2026-09-03 sla_breach alert; the other three PDF alerts need more telemetry).
-- Requirements, decisions, AI log docs; preliminary README; `.gitignore`.
+## Implemented
+CSV/JSON loading and validation, four rules, cooldown, sorted padded output,
+error handling, demo fixture, Decimal formatting fix.
 
-## Pending (Phase 2)
-CSV/JSON loading, validation, the four rule evaluators, sorted/formatted output,
-error handling, core tests, a fuller demonstration fixture.
-
-## Commands actually executed (assistant sandbox: Python 3.12.3, Linux)
-| Command | Result |
-|---|---|
-| `python3 alerts.py --help` | exit 0, usage text shown |
-| `python3 alerts.py examples/telemetry.csv examples/rules.json` | exit 1, empty stdout, "not implemented" on stderr |
-| `python3 -m unittest discover -v` | Ran 22 tests, OK |
-| `python3 -m compileall -q alerts.py monitor tests` | exit 0, no output |
-
-Not executed: any run on Windows or macOS (the candidate's primary environment is
-Windows + VS Code, so re-run the commands above there, using `python`).
-
-## Known limitations
-- No rule evaluation; no input validation; `loaders.py`, `validation.py`,
-  `engine.py` hold only module docstrings.
-- Output column padding rule not final (DECISIONS C-1).
-- Proposed interpretations P-1..P-31 are unconfirmed.
-
-## Files and responsibilities
+## Files
 | File | Responsibility |
 |---|---|
-| `alerts.py` | CLI entry point |
-| `monitor/models.py` | dataclasses, `describe()`, `format_decimal` |
-| `monitor/loaders.py` | (Phase 2) read CSV/JSON |
-| `monitor/validation.py` | (Phase 2) input validation |
-| `monitor/engine.py` | (Phase 2) rule evaluation |
-| `tests/test_models.py` | models and formatting tests |
-| `tests/test_cli.py` | CLI foundation tests |
-| `examples/*` | sample telemetry, rules, expected output |
-| `docs/*` | requirements, decisions, AI log, progress |
+| `alerts.py` | CLI, errors, exit codes |
+| `monitor/models.py` | dataclasses, descriptions, `format_decimal` |
+| `monitor/validation.py` | value checks, `InputError` |
+| `monitor/loaders.py` | CSV/JSON loading |
+| `monitor/engine.py` | rule conditions, alert state, output lines |
+| `tests/` | models, loading, engine, CLI |
+| `examples/` | abbreviated and demo fixtures |
 
-## Phase 2 plan
-1. Validation + loaders (reject bad input before evaluating anything).
-2. Engine: per-rule state, calendar-day windows, edge-triggering per DECISIONS.
-3. Output formatting and exit codes; wire into `alerts.py`.
-4. Tests first for each rule incl. gaps, cooldown, boundaries, out-of-order dates.
-5. Fuller fixture producing all four PDF alert lines.
+## Test results (Linux, Python 3.12.3)
+46 test methods (many with subtests), all passing; compileall clean; both example
+outputs match. 100 rules over 100,000 rows ran in about 4 s.
+
+## Known limitations
+Both files are held in memory. Windows are recomputed daily (O(rows*window) per
+rule). Not run on Windows, macOS or Python 3.11 in Phase 2. Ambiguities are listed
+in `DECISIONS.md`.
+
+## Pending / Phase 3 priorities
+1. Candidate review on Windows and Python 3.11 if available.
+2. Independent audit of the interpretations (gaps, strict rejection, id order).
+3. Hidden-case preparation, final README check against the one-page limit.
