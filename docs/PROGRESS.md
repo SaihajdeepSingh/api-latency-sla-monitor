@@ -2,7 +2,7 @@
 
 ## Status
 Implementation, audit and automated checks completed by the assistant. Candidate
-review, local Windows execution, Git commit/push and submission remain pending.
+review, local Windows execution and Phase 3 Git push are complete. Official submission remains pending.
 No Git operations or network access were used in Phase 3.
 
 ## Changes relative to Phase 2
@@ -36,13 +36,13 @@ unmodified Phase 2 tree by copying only the benchmark script into its tests.
 Complexity and limitations are in DECISIONS.md.
 
 ## Final local checklist (candidate)
-- [ ] Extract ZIP; run `python --version` and `python alerts.py --help`.
-- [ ] `python -m compileall -q alerts.py monitor tests`.
-- [ ] `python -m unittest discover -v`.
-- [ ] Run both examples and compare against their expected text files.
-- [ ] Optional: `python -m tests.reference`, `python -m tests.mutations`.
+- [x] Extract ZIP; run `python --version` and `python alerts.py --help`.
+- [x] `python -m compileall -q alerts.py monitor tests`.
+- [x] `python -m unittest discover -v`.
+- [x] Run both examples and compare against their expected text files.
+- [x] Optional: `python -m tests.reference`, `python -m tests.mutations`.
 - [ ] Review the changes, understand each rule and the independent checks.
-- [ ] Copy project files into existing repository; commit/push if desired.
+- [x] Copy project files into existing repository; commit/push if desired.
 - [ ] Submit before the coordinator's deadline.
 
 ## Remaining limitations
@@ -57,4 +57,4 @@ Package only project source, tests, fixtures and documentation under one root.
 Exclude caches, bytecode, Git metadata, virtual environments and nested archives.
 Extract to a fresh directory; run compilation, all 59 test methods, help, exact
 fixture comparisons and the extended oracle. The delivery report records the
-actual clean-extraction result; candidate local review remains pending.
+actual clean-extraction result; candidate local verification is complete: all 59 tests passed from a fresh GitHub clone.

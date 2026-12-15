@@ -41,4 +41,4 @@ Rolling counters/sums/min-max queues replace repeated full-window scanning.
 Assistant verification: 59 test methods, 3,000 reference datasets with no
 mismatches, 17/17 deliberate mutations detected. Reproduce extended checks with
 `python -m tests.reference` and `python -m tests.mutations`. See `docs/` for
-assumptions, verification details and limitations. Final candidate review pending.
+assumptions, verification details and limitations. Candidate verification completed on Windows with Python 3.12.10. A fresh GitHub clone passed all 59 tests and reproduced all four expected demo alerts.
